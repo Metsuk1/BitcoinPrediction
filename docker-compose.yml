@@ -1,0 +1,208 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bitcoin-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-market_data}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-market_data}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: bitcoin-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: bitcoin-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: bitcoin-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: bitcoin-kafka-ui
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  storage-service:
+    build:
+      context: ./Storage_service
+    container_name: storage-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-market_data}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_CONSUMER_GROUP_ID: ${KAFKA_CONSUMER_GROUP_ID:-storage-service}
+      MARKET_TICKERS_TOPIC: ${MARKET_TICKERS_TOPIC:-market.tickers}
+      BTC_DAILY_CSV_PATH: /app/data/btc_4y.csv
+      BTC_HOURLY_CSV_PATH: /app/data/btc_1h.csv
+      BTC_4H_CSV_PATH: /app/data/BTCUSDT_4h_5years.csv
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./Storage_service/data:/app/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  bybit-service:
+    build:
+      context: ./Bybit_service
+    container_name: bybit-service
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+    ports:
+      - "8081:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  ml-train:
+    build:
+      context: ./ML_Prediction_service/ml-service
+    container_name: ml-train
+    command: ["python", "-m", "src.train_lstm"]
+    profiles:
+      - train
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-market_data}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SYMBOL: ${SYMBOL:-BTCUSDT}
+      TIMEFRAME: ${TIMEFRAME:-4h}
+      SEQUENCE_LENGTH: ${SEQUENCE_LENGTH:-60}
+      TRAIN_SPLIT: ${TRAIN_SPLIT:-0.70}
+      LSTM_EPOCHS: ${LSTM_EPOCHS:-20}
+      LSTM_BATCH_SIZE: ${LSTM_BATCH_SIZE:-32}
+      LSTM_VERBOSE: ${LSTM_VERBOSE:-1}
+      TARGET_THRESHOLD: ${TARGET_THRESHOLD:-0.002}
+      BUY_THRESHOLD: ${BUY_THRESHOLD:-0.60}
+      SELL_THRESHOLD: ${SELL_THRESHOLD:-0.40}
+      CONFIDENCE: ${CONFIDENCE:-0.95}
+      T_CRITICAL: ${T_CRITICAL:-2.0}
+    volumes:
+      - ./ML_Prediction_service/ml-service/models:/app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ml-backtest:
+    build:
+      context: ./ML_Prediction_service/ml-service
+    container_name: ml-backtest
+    command: ["python", "-m", "src.backtest"]
+    profiles:
+      - backtest
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-market_data}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SYMBOL: ${SYMBOL:-BTCUSDT}
+      TIMEFRAME: ${TIMEFRAME:-4h}
+      SEQUENCE_LENGTH: ${SEQUENCE_LENGTH:-60}
+      TRAIN_SPLIT: ${TRAIN_SPLIT:-0.70}
+      LSTM_EPOCHS: ${LSTM_EPOCHS:-20}
+      LSTM_BATCH_SIZE: ${LSTM_BATCH_SIZE:-32}
+      LSTM_VERBOSE: ${LSTM_VERBOSE:-1}
+      TARGET_THRESHOLD: ${TARGET_THRESHOLD:-0.002}
+      BUY_THRESHOLD: ${BUY_THRESHOLD:-0.60}
+      SELL_THRESHOLD: ${SELL_THRESHOLD:-0.40}
+      BACKTEST_FOLDS: ${BACKTEST_FOLDS:-5}
+      BACKTEST_INITIAL_TRAIN_RATIO: ${BACKTEST_INITIAL_TRAIN_RATIO:-0.50}
+      BACKTEST_FEE_BPS: ${BACKTEST_FEE_BPS:-0.0}
+      CONFIDENCE: ${CONFIDENCE:-0.95}
+      T_CRITICAL: ${T_CRITICAL:-2.0}
+    volumes:
+      - ./ML_Prediction_service/ml-service/models:/app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ml-service:
+    build:
+      context: ./ML_Prediction_service/ml-service
+    container_name: ml-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-market_data}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SYMBOL: ${SYMBOL:-BTCUSDT}
+      TIMEFRAME: ${TIMEFRAME:-4h}
+      SEQUENCE_LENGTH: ${SEQUENCE_LENGTH:-60}
+      TRAIN_SPLIT: ${TRAIN_SPLIT:-0.70}
+      LSTM_EPOCHS: ${LSTM_EPOCHS:-20}
+      LSTM_BATCH_SIZE: ${LSTM_BATCH_SIZE:-32}
+      LSTM_VERBOSE: ${LSTM_VERBOSE:-1}
+      TARGET_THRESHOLD: ${TARGET_THRESHOLD:-0.002}
+      BUY_THRESHOLD: ${BUY_THRESHOLD:-0.60}
+      SELL_THRESHOLD: ${SELL_THRESHOLD:-0.40}
+      CONFIDENCE: ${CONFIDENCE:-0.95}
+      T_CRITICAL: ${T_CRITICAL:-2.0}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ML_Prediction_service/ml-service/models:/app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  pgadmin-data:

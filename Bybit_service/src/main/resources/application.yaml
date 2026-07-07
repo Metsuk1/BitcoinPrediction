@@ -1,0 +1,5 @@
+spring:
+  application:
+    name: bybit
+  kafka:
+    bootstrap-servers: kafka:9092

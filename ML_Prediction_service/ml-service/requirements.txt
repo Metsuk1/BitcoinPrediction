@@ -1,0 +1,11 @@
+arch
+fastapi
+joblib
+numpy
+pandas
+psycopg[binary]
+python-dotenv
+scikit-learn
+tensorflow
+uvicorn[standard]
+xgboost

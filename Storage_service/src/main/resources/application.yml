@@ -1,0 +1,37 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: storage-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5435/market_data}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP_ID:storage-service}
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+app:
+  kafka:
+    market-tickers-topic: ${MARKET_TICKERS_TOPIC:market.tickers}
+  csv:
+    btc-daily-path: ${BTC_DAILY_CSV_PATH:data/btc_4y.csv}
+    btc-hourly-path: ${BTC_HOURLY_CSV_PATH:data/btc_1h.csv}
+    btc-4h-path: ${BTC_4H_CSV_PATH:data/BTCUSDT_4h_5years.csv}
+
+logging:
+  level:
+    org.storage: INFO

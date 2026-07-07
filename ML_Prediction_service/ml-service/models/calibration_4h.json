@@ -1,0 +1,75 @@
+{
+  "bucket_size": 0.1,
+  "buckets": [
+    {
+      "prob_min": 0.0,
+      "prob_max": 0.1,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.1,
+      "prob_max": 0.2,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.2,
+      "prob_max": 0.3,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.3,
+      "prob_max": 0.4,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.4,
+      "prob_max": 0.5,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.5,
+      "prob_max": 0.6,
+      "count": 2412,
+      "avg_next_return": 2.073145432515104e-05,
+      "observed_up_rate": 0.5128524046434494
+    },
+    {
+      "prob_min": 0.6,
+      "prob_max": 0.7,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.7,
+      "prob_max": 0.8,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.8,
+      "prob_max": 0.9,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    },
+    {
+      "prob_min": 0.9,
+      "prob_max": 1.0,
+      "count": 0,
+      "avg_next_return": null,
+      "observed_up_rate": null
+    }
+  ]
+}
